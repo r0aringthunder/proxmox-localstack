@@ -9,7 +9,8 @@
 
 set -Eeuo pipefail
 
-REPO_RAW="${LS_REPO_RAW:-https://raw.githubusercontent.com/r0aringthunder/proxmox-localstack/main}"
+# LS_REF pins the branch/tag/commit the install script is fetched from (default: main).
+REPO_RAW="${LS_REPO_RAW:-https://raw.githubusercontent.com/r0aringthunder/proxmox-localstack/${LS_REF:-main}}"
 APP="LocalStack"
 TITLE="LocalStack for Proxmox VE"
 
@@ -271,7 +272,8 @@ get_install_script() {
   if [[ -n "$here" && -r "$here/../install/localstack-install.sh" ]]; then
     cp "$here/../install/localstack-install.sh" "$dest"
   else
-    curl -fsSL "$REPO_RAW/install/localstack-install.sh" -o "$dest" \
+    # The unique query string bypasses GitHub's raw CDN cache so a fresh push is served immediately.
+    curl -fsSL "$REPO_RAW/install/localstack-install.sh?cb=$(date +%s)" -o "$dest" \
       || die "Could not download install script from $REPO_RAW"
   fi
   echo "$dest"
