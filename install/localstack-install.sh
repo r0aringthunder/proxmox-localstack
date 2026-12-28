@@ -49,8 +49,13 @@ if ! hw_out="$(docker run --rm hello-world 2>&1)"; then
   systemctl status docker --no-pager -n 15 2>&1 | tail -n 20 >&2 || true
   echo "--- docker info (storage driver / runtimes) ---" >&2
   docker info 2>&1 | grep -Ei 'storage driver|cgroup|runtimes|error' >&2 || true
-  echo "Typical causes: unprivileged LXC without nesting/keyctl, a runc sysctl/AppArmor denial," >&2
-  echo "or no overlay support. Try a privileged container, or see docs/TROUBLESHOOTING.md." >&2
+  # Exit code 42 tells the host script this is the known runc-vs-AppArmor denial it can offer to fix.
+  if grep -q 'ip_unprivileged_port_start' <<<"$hw_out"; then
+    echo "Detected the runc/AppArmor sysctl denial (see docs/TROUBLESHOOTING.md)." >&2
+    exit 42
+  fi
+  echo "Typical causes: unprivileged LXC without nesting/keyctl, or no overlay support." >&2
+  echo "Try a privileged container, or see docs/TROUBLESHOOTING.md." >&2
   exit 1
 fi
 docker image rm hello-world >/dev/null 2>&1 || true

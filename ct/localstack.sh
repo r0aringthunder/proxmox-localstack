@@ -34,6 +34,7 @@ var_image="${var_image:-localstack/localstack:latest}"
 var_bind="${var_bind:-0.0.0.0}"     # host address LocalStack ports bind to inside the LXC
 var_persistence="${var_persistence:-1}"
 var_ssh_key_file="${var_ssh_key_file:-}"
+var_apparmor_unconfined="${var_apparmor_unconfined:-ask}"   # ask | 1 | 0
 LOCALSTACK_AUTH_TOKEN="${LOCALSTACK_AUTH_TOKEN:-}"
 LS_YES="${LS_YES:-0}"
 
@@ -279,6 +280,35 @@ get_install_script() {
   echo "$dest"
 }
 
+wait_online() {
+  local i
+  for i in $(seq 1 60); do
+    pct exec "$CTID" -- getent hosts deb.debian.org >/dev/null 2>&1 && return 0
+    sleep 2
+  done
+  die "Container has no network/DNS after 120s."
+}
+
+# Decide whether to relax the container's AppArmor profile. Never done silently.
+allow_apparmor_unconfined() {
+  case "$var_apparmor_unconfined" in
+    1|yes) return 0 ;;
+    0|no)  return 1 ;;
+  esac
+  if interactive; then
+    whiptail --backtitle "$TITLE" --title "Docker blocked by AppArmor" --yesno \
+"Docker cannot start containers here: runc is denied by Proxmox's default LXC AppArmor profile (common on older PVE with new Docker).
+
+Fix: set 'lxc.apparmor.profile: unconfined' on THIS container only.
+Trade-off: AppArmor no longer confines processes in this container, so it is less isolated from the host.
+
+Apply the fix and continue?" 18 72
+    return $?
+  fi
+  msg_warn "Docker is blocked by AppArmor. Re-run with var_apparmor_unconfined=1 to allow the fix, or update Proxmox."
+  return 1
+}
+
 run_install() {
   local script envf
   script="$(get_install_script)"
@@ -293,8 +323,26 @@ run_install() {
   pct push "$CTID" "$script" /root/localstack-install.sh --perms 0700
   pct push "$CTID" "$envf" /root/.localstack-install.env --perms 0600
   msg_info "Running installer in container (this takes a few minutes)"
-  pct exec "$CTID" -- env LANG=C.UTF-8 LC_ALL=C.UTF-8 bash /root/localstack-install.sh
-  pct exec "$CTID" -- rm -f /root/localstack-install.sh /root/.localstack-install.env
+  local rc=0
+  pct exec "$CTID" -- env LANG=C.UTF-8 LC_ALL=C.UTF-8 bash /root/localstack-install.sh || rc=$?
+
+  if ((rc == 42)); then
+    # Known issue: runc >= 1.3 vs Proxmox's default LXC AppArmor profile (seen on PVE 8.2).
+    if allow_apparmor_unconfined; then
+      msg_info "Applying lxc.apparmor.profile: unconfined and restarting container"
+      pct stop "$CTID"
+      grep -q '^lxc.apparmor.profile:' "/etc/pve/lxc/${CTID}.conf" \
+        || echo 'lxc.apparmor.profile: unconfined' >>"/etc/pve/lxc/${CTID}.conf"
+      pct start "$CTID"
+      wait_online
+      rc=0
+      pct exec "$CTID" -- env LANG=C.UTF-8 LC_ALL=C.UTF-8 bash /root/localstack-install.sh || rc=$?
+    fi
+  fi
+
+  # Always remove the installer and its env file (it holds the Auth Token), even on failure.
+  pct exec "$CTID" -- rm -f /root/localstack-install.sh /root/.localstack-install.env || true
+  ((rc == 0)) || exit "$rc"
 }
 
 finish() {

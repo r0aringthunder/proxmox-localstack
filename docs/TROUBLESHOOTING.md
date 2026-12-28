@@ -1,5 +1,12 @@
 # Troubleshooting
 
+**`open sysctl net.ipv4.ip_unprivileged_port_start file: reopen fd 8: permission denied`.**
+Newer `runc` (shipped with current Docker) is denied by Proxmox's default LXC AppArmor profile.
+Seen on PVE 8.2.2 / kernel 6.8.4-2-pve. The installer detects this and asks before applying
+`lxc.apparmor.profile: unconfined` to that one container (preset with `var_apparmor_unconfined=1`,
+or refuse with `0`). Trade-off: AppArmor stops confining that container. Updating Proxmox
+(`apt update && apt dist-upgrade`) may remove the need for it; this is unverified.
+
 **Docker fails to start containers inside the LXC.** The installer needs `nesting=1,keyctl=1`
 (set automatically). If an unprivileged LXC still fails (some kernel/runc combinations
 reject sysctl writes), recreate it as privileged (`var_unprivileged=0`). A privileged
