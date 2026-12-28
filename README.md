@@ -25,6 +25,38 @@ address, persistence, SSH key). It then downloads a Debian template, creates the
 `nesting=1,keyctl=1`, installs Docker CE from Docker's official repo, deploys LocalStack
 with Docker Compose, and verifies health and license activation.
 
+## Connect to it
+
+LocalStack's dashboard and Resource Browser are not served by the container. They run in your
+browser at <https://app.localstack.cloud> (sign in with the account your Auth Token came from).
+By default that site looks for LocalStack at `localhost.localstack.cloud:4566`, which is your own
+machine, so for a LocalStack running on a Proxmox box, forward the port with an SSH tunnel
+(run on your PC; keep it open):
+
+```bash
+ssh -N -L 4566:<container-ip>:4566 root@<proxmox-host-ip>
+```
+
+Then open the web app: your instance should appear under the default address. LocalStack's docs
+also describe an Instance Bookmark with a local proxy for remote instances
+([instance management](https://docs.localstack.cloud/aws/connecting/console/instance-management/)).
+The tunnel approach is the same idea; it has not been tested against every setup.
+
+Check from a PC without installing anything extra:
+
+```powershell
+# Windows PowerShell
+Invoke-RestMethod http://<container-ip>:4566/_localstack/info
+```
+
+```bash
+# Linux / macOS (jq optional)
+curl -s http://<container-ip>:4566/_localstack/info
+```
+
+`is_license_activated` should be `true`. AWS CLI and SDKs can talk to
+`http://<container-ip>:4566` directly over your LAN; no tunnel needed.
+
 ## After install
 
 ```bash
@@ -50,5 +82,7 @@ Config lives in `/opt/localstack` (`.env` is mode 600 and holds your token).
 
 ## Status
 
-Untested on real hardware as of the initial commit. Please open issues with your PVE version
-and `pct config <CTID>` output. MIT licensed.
+Verified end to end on Proxmox VE 8.2.2 (kernel 6.8.4-2-pve), which uses the Debian 12
+fallback and the AppArmor workaround described in [Troubleshooting](docs/TROUBLESHOOTING.md).
+Other versions are untested; please open issues with your PVE version and `pct config <CTID>`
+output. MIT licensed.
