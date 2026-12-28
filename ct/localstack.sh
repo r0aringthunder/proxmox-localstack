@@ -236,7 +236,19 @@ create_container() {
   [[ -z "$var_ssh_key_file" ]] || args+=(--ssh-public-keys "$var_ssh_key_file")
 
   msg_info "Creating container $CTID"
-  pct create "${args[@]}" >/dev/null
+  local out
+  if ! out="$(pct create "${args[@]}" 2>&1)"; then
+    # Older PVE releases (e.g. 8.2) cannot create Debian 13 containers: fall back to Debian 12.
+    if grep -qi "unsupported debian version" <<<"$out" && [[ "$var_os_version" != "12" ]]; then
+      msg_warn "This Proxmox version does not support Debian $var_os_version containers; using Debian 12"
+      var_os_version=12
+      ensure_template
+      args[1]="$TEMPLATE_REF"
+      pct create "${args[@]}" >/dev/null || die "pct create failed"
+    else
+      die "pct create failed: $out"
+    fi
+  fi
   CREATED=1
   msg_ok "Container created"
 
