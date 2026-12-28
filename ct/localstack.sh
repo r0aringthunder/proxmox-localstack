@@ -291,7 +291,7 @@ run_install() {
   pct push "$CTID" "$script" /root/localstack-install.sh --perms 0700
   pct push "$CTID" "$envf" /root/.localstack-install.env --perms 0600
   msg_info "Running installer in container (this takes a few minutes)"
-  pct exec "$CTID" -- bash /root/localstack-install.sh
+  pct exec "$CTID" -- env LANG=C.UTF-8 LC_ALL=C.UTF-8 bash /root/localstack-install.sh
   pct exec "$CTID" -- rm -f /root/localstack-install.sh /root/.localstack-install.env
 }
 
